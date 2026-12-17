@@ -1,0 +1,49 @@
+
+name: Zapret App Professional - Build & Test
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows Build
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Rust version
+        run: rustc --version
+
+      - name: Check compilation
+        run: cargo check --all-targets
+
+      - name: Run Self-Tests
+        run: cargo test --all-targets
+
+      - name: Build Release
+        run: cargo build --release
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zapret-App-Professional-v1.0.0
+          path: target/release/zapret-app.exe
+          if-no-files-found: error
+
+      - name: Build Summary
+        if: success()
+        run: echo "Zapret App Professional build successful!"
