@@ -1,5 +1,4 @@
-
-name: Zapret App Professional - Build & Test
+name: Zapret App - Build & Test
 
 on:
   push:
@@ -19,31 +18,56 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Find Rust project
+        shell: pwsh
+        run: |
+          $manifests = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Filter Cargo.toml -Recurse -File |
+            Where-Object { $_.FullName -notmatch '[\\/](target|\.git)[\\/]' }
+
+          $project = $null
+          foreach ($manifest in $manifests) {
+            $candidate = $manifest.Directory.FullName
+            if (Test-Path (Join-Path $candidate "src/main.rs")) {
+              $project = $candidate
+              break
+            }
+          }
+
+          if (-not $project) {
+            Write-Error "Не найден Cargo.toml рядом с src/main.rs. Проверьте структуру проекта."
+            exit 1
+          }
+
+          $relative = [IO.Path]::GetRelativePath($env:GITHUB_WORKSPACE, $project)
+          "PROJECT_DIR=$relative" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "Найден Rust-проект: $relative"
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "${{ env.PROJECT_DIR }} -> target"
 
       - name: Rust version
         run: rustc --version
 
       - name: Check compilation
+        working-directory: ${{ env.PROJECT_DIR }}
         run: cargo check --all-targets
 
-      - name: Run Self-Tests
+      - name: Run tests
+        working-directory: ${{ env.PROJECT_DIR }}
         run: cargo test --all-targets
 
       - name: Build Release
+        working-directory: ${{ env.PROJECT_DIR }}
         run: cargo build --release
 
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
           name: Zapret-App-Professional-v1.0.0
-          path: target/release/zapret-app.exe
+          path: ${{ env.PROJECT_DIR }}/target/release/*.exe
           if-no-files-found: error
-
-      - name: Build Summary
-        if: success()
-        run: echo "Zapret App Professional build successful!"
