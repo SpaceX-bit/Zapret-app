@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Проверка и сборка (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Форматирование
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Тесты
+        run: cargo test
+
+      - name: Сборка release
+        run: cargo build --release
+
+      - name: Smoke-тест exe
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "target\release\zapret-app.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "self-test упал, код $($p.ExitCode)" }
+          Write-Host "self-test OK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zapret-app-windows-x64
+          path: target/release/zapret-app.exe
+          if-no-files-found: error
