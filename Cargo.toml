@@ -2,7 +2,12 @@
 name = "zapret-app"
 version = "1.2.0"
 edition = "2021"
+autobins = false
 description = "Zapret GUI - автовыбор лучшей стратегии"
+
+[[bin]]
+name = "zapret-app"
+path = "main.rs"
 
 [dependencies]
 eframe = "0.31"
