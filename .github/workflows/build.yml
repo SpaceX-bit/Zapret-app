@@ -1,7 +1,7 @@
 name: Build
 
 # Проверка на каждый push и pull request.
-# Релиз создаётся автоматически при пуше тега вида v1.2.0.
+# Релиз с готовым .exe создаётся автоматически при пуше тега вида v1.3.0.
 on:
   push:
     branches: [main, master]
@@ -66,21 +66,65 @@ jobs:
           $cargoVer = $line.Matches.Groups[1].Value
           if ($tagVer -ne $cargoVer) { throw "Тег v$tagVer не совпадает с версией в Cargo.toml ($cargoVer)" }
 
-      - name: Упаковка
+      - name: Имя exe для релиза
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          $name = "zapret-app-$($env:TAG)-windows-x64"
-          New-Item -ItemType Directory -Path "dist\$name" -Force | Out-Null
-          Copy-Item target\release\zapret-app.exe "dist\$name\"
-          Copy-Item README.md "dist\$name\"
-          Compress-Archive -Path "dist\$name" -DestinationPath "dist\$name.zip"
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          Copy-Item target\release\zapret-app.exe "dist\zapret-app-$($env:TAG)-windows-x64.exe"
 
       - name: Публикация релиза
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: dist/*.exe
           generate_release_notes: true
+
+  screenshots:
+    name: Скриншоты (необязательный шаг)
+    needs: build
+    runs-on: windows-latest
+    # Если здесь что-то сломается, сборка и релиз всё равно считаются успешными.
+    continue-on-error: true
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zapret-app-windows-x64
+          path: app
+
+      # На серверах GitHub нет видеокарты, поэтому берём программный OpenGL (Mesa).
+      - name: Программный OpenGL (Mesa)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R pal1000/mesa-dist-win -p "*release-msvc.7z" -D mesa
+          7z x (Get-ChildItem mesa\*.7z | Select-Object -First 1).FullName -omesa\x -y | Out-Null
+          Copy-Item mesa\x\x64\*.dll app\ -Force
+          Get-ChildItem app
+
+      - name: Снимаем окно программы
+        shell: pwsh
+        run: |
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          $shots = Join-Path $PWD "shots"
+          New-Item -ItemType Directory -Path $shots -Force | Out-Null
+          $p = Start-Process -FilePath "app\zapret-app.exe" -ArgumentList "--no-elevate","--screenshot",$shots -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "программа не завершилась за 2 минуты" }
+          Write-Host "код выхода: $($p.ExitCode)"
+          Get-ChildItem $shots
+          if (-not (Test-Path "$shots\connected.png")) { throw "скриншот не создан" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
+          if-no-files-found: error
+
+      - name: Скриншоты в релиз
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: shots/*.png
