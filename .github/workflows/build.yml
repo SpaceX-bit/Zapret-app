@@ -1,44 +1,86 @@
-name: Zapret App - Build & Test
+name: Build
 
+# Проверка на каждый push и pull request.
+# Релиз создаётся автоматически при пуше тега вида v1.2.0.
 on:
   push:
     branches: [main, master]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
   build:
-    name: Windows Build
+    name: Проверка, сборка, релиз
     runs-on: windows-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
-      - name: Cache dependencies
-        uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2
 
-      - name: Rust version
-        run: rustc --version
+      - name: Форматирование
+        run: cargo fmt --all -- --check
 
-      - name: Check compilation
-        run: cargo check --all-targets
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
 
-      - name: Run tests
-        run: cargo test --all-targets
+      - name: Тесты
+        run: cargo test
 
-      - name: Build Release
+      - name: Сборка release
         run: cargo build --release
 
-      - name: Upload EXE
-        uses: actions/upload-artifact@v4
+      - name: Smoke-тест exe
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "target\release\zapret-app.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "self-test упал, код $($p.ExitCode)" }
+          Write-Host "self-test OK"
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: Zapret-App-Professional-v1.0.0
+          name: zapret-app-windows-x64
           path: target/release/zapret-app.exe
           if-no-files-found: error
+
+      # ---- дальше только для тегов v* ----
+
+      - name: Тег должен совпадать с версией в Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $tagVer = $env:TAG.TrimStart("v")
+          $line = Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"' | Select-Object -First 1
+          $cargoVer = $line.Matches.Groups[1].Value
+          if ($tagVer -ne $cargoVer) { throw "Тег v$tagVer не совпадает с версией в Cargo.toml ($cargoVer)" }
+
+      - name: Упаковка
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $name = "zapret-app-$($env:TAG)-windows-x64"
+          New-Item -ItemType Directory -Path "dist\$name" -Force | Out-Null
+          Copy-Item target\release\zapret-app.exe "dist\$name\"
+          Copy-Item README.md "dist\$name\"
+          Compress-Archive -Path "dist\$name" -DestinationPath "dist\$name.zip"
+
+      - name: Публикация релиза
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true
