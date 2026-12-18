@@ -307,7 +307,7 @@ impl eframe::App for ZapretApp {
 fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new()
         .fill(CARD)
-        .stroke(Stroke::new(1.0, CARD_BORDER))
+        .stroke(Stroke::new(1.0_f32, CARD_BORDER))
         .corner_radius(CornerRadius::same(16))
         .inner_margin(Margin::same(16))
         .show(ui, |ui| {
@@ -391,7 +391,7 @@ fn hero(ui: &mut egui::Ui, snap: &Shared) -> bool {
             let painter = ui.painter();
             painter.circle_filled(center, size * 0.5, accent.gamma_multiply(glow));
             painter.circle_filled(center, radius, CHIP);
-            painter.circle_stroke(center, radius, Stroke::new(2.0, accent));
+            painter.circle_stroke(center, radius, Stroke::new(2.0_f32, accent));
 
             if snap.phase == Phase::Testing {
                 let start = time * 4.0;
@@ -401,7 +401,7 @@ fn hero(ui: &mut egui::Ui, snap: &Shared) -> bool {
                         pos2(center.x + radius * a.cos(), center.y + radius * a.sin())
                     })
                     .collect();
-                painter.add(egui::Shape::line(points, Stroke::new(4.0, accent)));
+                painter.add(egui::Shape::line(points, Stroke::new(4.0_f32, accent)));
                 painter.rect_filled(
                     Rect::from_center_size(center, vec2(26.0, 26.0)),
                     CornerRadius::same(6),
@@ -475,7 +475,7 @@ fn paint_power_icon(painter: &egui::Painter, center: Pos2, color: Color32) {
             pos2(center.x + r * a.cos(), center.y + r * a.sin())
         })
         .collect();
-    let stroke = Stroke::new(4.5, color);
+    let stroke = Stroke::new(4.5_f32, color);
     painter.add(egui::Shape::line(points, stroke));
     painter.line_segment(
         [
@@ -500,7 +500,12 @@ fn strategy_row(ui: &mut egui::Ui, name: &str, selected: bool, locked: bool) -> 
     let painter = ui.painter();
     painter.rect_filled(rect, radius, bg);
     if selected {
-        painter.rect_stroke(rect, radius, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+        painter.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(1.0_f32, ACCENT),
+            StrokeKind::Inside,
+        );
     }
     painter.text(
         pos2(rect.left() + 12.0, rect.center().y),
