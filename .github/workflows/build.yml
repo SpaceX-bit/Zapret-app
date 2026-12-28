@@ -47,6 +47,23 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "self-test упал, код $($p.ExitCode)" }
           Write-Host "self-test OK"
 
+      - name: Установщик (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          $line = Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"' | Select-Object -First 1
+          $v = $line.Matches.Groups[1].Value
+          & $iscc "/DAppVersion=$v" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup завершился с кодом $LASTEXITCODE" }
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zapret-app-setup
+          path: dist/zapret-app-setup.exe
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         with:
           name: zapret-app-windows-x64
@@ -74,6 +91,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path dist -Force | Out-Null
           Copy-Item target\release\zapret-app.exe "dist\zapret-app-$($env:TAG)-windows-x64.exe"
+          Move-Item dist\zapret-app-setup.exe "dist\zapret-app-$($env:TAG)-setup.exe"
 
       - name: Публикация релиза
         if: startsWith(github.ref, 'refs/tags/v')
